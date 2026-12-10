@@ -1,0 +1,129 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex,nofollow">
+<title>{{TITLE}}</title>
+<meta name="claude:search" content="Interactive US map of field technician coverage for solar site surveys. Viewers toggle covered-state shading, standard and thermal technician layers. Green branded map with a movable, collapsible legend and data freshness note, similar to a service area or coverage map.">
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3/dist/topojson-client.min.js"></script>
+<style>
+:root{--green-100:#D6EDD6;--green-500:#5DB657;--green-700:#347130;--green-800:#2D6A2D;--thermal:#D9622B;--ink:#1F2A1F;--muted:#5B665B;--line:#C9D3C9;--paper:#FFFFFF;--land:#F4F7F2;--water:#E3ECEF}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;font-family:Arial,Helvetica,sans-serif;color:var(--ink);background:var(--paper)}
+.app{position:relative;height:100%;display:flex;flex-direction:column}
+header{background:var(--green-800);color:#fff;padding:12px 18px;display:flex;align-items:baseline;gap:14px;flex-wrap:wrap}
+header h1{font-family:Barlow,Arial,sans-serif;font-weight:700;font-size:20px;margin:0;letter-spacing:.2px}
+header .sub{font-family:"IBM Plex Sans",Arial,sans-serif;font-size:13px;color:var(--green-100)}
+.stage{position:relative;flex:1;min-height:420px}
+#map{position:absolute;top:0;left:0;right:0;bottom:0;background:var(--water)}
+.panel{position:absolute;left:12px;bottom:28px;z-index:1000;background:var(--paper);border:1px solid var(--line);border-radius:6px;font-family:"IBM Plex Sans",Arial,sans-serif;font-size:13px;box-shadow:0 1px 4px rgba(0,0,0,.12);width:290px;max-width:calc(100vw - 24px)}
+.panel-head{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 14px;cursor:move;touch-action:none;user-select:none;border-bottom:1px solid var(--line)}
+.panel.collapsed .panel-head{border-bottom:0}
+.panel h2{font-family:Barlow,Arial,sans-serif;font-size:15px;margin:0;color:var(--green-800);flex:1}
+.grip{color:var(--muted);font-size:14px;letter-spacing:-2px}
+.toggle{border:0;background:var(--green-100);color:var(--green-800);border-radius:4px;width:32px;height:32px;font-size:16px;cursor:pointer;line-height:1}
+.panel-body{padding:6px 14px 12px}
+.panel.collapsed .panel-body{display:none}
+.panel label{display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer;min-height:32px}
+.panel input{width:18px;height:18px;accent-color:var(--green-700);margin:0}
+.panel .count{margin-left:auto;color:var(--muted);font-variant-numeric:tabular-nums}
+.sw{display:inline-block;width:14px;height:14px;border-radius:50%;flex:none}
+.sw.std{background:var(--green-500);border:2px solid var(--green-800)}
+.sw.thr{background:#fff;border:3px solid var(--thermal)}
+.sw.cov{border-radius:3px;background:#B9DFB6;border:1px solid var(--green-700)}
+.note{margin-top:10px;padding-top:8px;border-top:1px solid var(--line);color:var(--muted);font-size:12px;line-height:1.45}
+.leaflet-tooltip{font-family:"IBM Plex Sans",Arial,sans-serif;font-size:12px}
+.lock{position:absolute;inset:0;z-index:2000;display:flex;align-items:center;justify-content:center;background:var(--land)}
+.lock form{background:var(--paper);border:1px solid var(--line);border-radius:6px;padding:22px;width:300px;max-width:calc(100vw - 32px);font-family:"IBM Plex Sans",Arial,sans-serif;box-shadow:0 1px 4px rgba(0,0,0,.12)}
+.lock h2{font-family:Barlow,Arial,sans-serif;color:var(--green-800);font-size:18px;margin:0 0 12px}
+.lock input{width:100%;height:40px;border:1px solid var(--line);border-radius:4px;padding:0 10px;font-size:15px}
+.lock button{margin-top:10px;width:100%;height:40px;border:0;border-radius:4px;background:var(--green-700);color:#fff;font-size:15px;font-weight:600;cursor:pointer}
+.lock .err{color:#B3261E;font-size:13px;min-height:18px;margin-top:8px}
+@media (max-width:640px){.panel{min-width:0;font-size:12px}header h1{font-size:17px}}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div class="app">
+<header><h1>{{TITLE}}</h1></header>
+<div class="stage"><div id="map"></div>
+<div class="lock" id="lock"><form id="lock-form" autocomplete="off"><h2>Enter password</h2><input type="password" id="lock-pw" aria-label="Password" autofocus><button type="submit">View map</button><div class="err" id="lock-err" role="alert"></div></form></div>
+<div class="panel" id="panel" hidden>
+<div class="panel-head" id="panel-head"><span class="grip" aria-hidden="true">&#8942;&#8942;</span><h2>Layers</h2><button class="toggle" id="panel-toggle" aria-expanded="true" aria-controls="panel-body" title="Collapse">&minus;</button></div>
+<div class="panel-body" id="panel-body"></div>
+</div></div>
+</div>
+<script id="coverage-data" type="application/json">{{DATA}}</script>
+<script id="basemap-data" type="application/json">{{BASEMAP}}</script>
+<script>
+(function(){
+var E=JSON.parse(document.getElementById('coverage-data').textContent);
+function b64(x){return Uint8Array.from(atob(x),function(c){return c.charCodeAt(0);});}
+async function unlock(pw){
+  var base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+  var key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:b64(E.salt),iterations:E.iter,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+  var pt=await crypto.subtle.decrypt({name:'AES-GCM',iv:b64(E.iv)},key,b64(E.ct));
+  return JSON.parse(new TextDecoder().decode(pt));
+}
+document.getElementById('lock-form').addEventListener('submit',function(e){
+  e.preventDefault();var err=document.getElementById('lock-err');err.textContent='';
+  unlock(document.getElementById('lock-pw').value).then(function(D){
+    document.getElementById('lock').remove();document.getElementById('panel').hidden=false;init(D);
+  }).catch(function(){err.textContent='Incorrect password.';});
+});
+function init(D){
+var C=D.config;
+var map=L.map('map',{zoomSnap:0.25,minZoom:3,maxZoom:11,preferCanvas:false}).setView(C.center,C.zoom);
+
+map.createPane('base').style.zIndex=250;map.createPane('coverage').style.zIndex=350;
+var topo=JSON.parse(document.getElementById('basemap-data').textContent);
+var statesGeo=topojson.feature(topo,topo.objects.states);
+if(C.tiles){
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; OpenStreetMap contributors'}).addTo(map);
+}else{
+  L.geoJSON(statesGeo,{pane:'base',interactive:false,style:{color:'#9AA89A',weight:0.8,fillColor:'#F4F7F2',fillOpacity:1}}).addTo(map);
+  map.attributionControl.addAttribution('Boundaries: US Census via us-atlas');
+}
+
+function pointLayer(rows,style){return L.layerGroup(rows.map(function(p){
+  return L.circleMarker([p.lat,p.lng],style).bindTooltip(p.label+' &middot; '+p.n+(p.n>1?' technicians':' technician'));
+}));}
+
+var covered={};D.covered_states.forEach(function(n){covered[n]=1;});
+var layers={
+  cov:L.geoJSON({type:'FeatureCollection',features:statesGeo.features.filter(function(f){return covered[f.properties.name];})},{pane:'coverage',interactive:false,style:{color:'#347130',weight:1,fillColor:'#B9DFB6',fillOpacity:C.tiles?0.45:1}}),
+  std:pointLayer(D.standard,{radius:6,color:'#2D6A2D',weight:2,fillColor:'#5DB657',fillOpacity:0.95}),
+  thr:pointLayer(D.thermal,{radius:9,color:'#D9622B',weight:3,fill:false})
+};
+function row(k,txt,n){return '<label><input type="checkbox" data-layer="'+k+'"'+(on[k]?' checked':'')+'>'+txt+'<span class="count">'+n+'</span></label>';}
+var on={cov:true,std:true,thr:true};
+['cov','std','thr'].forEach(function(k){if(on[k])layers[k].addTo(map);});
+
+var panel=document.getElementById('panel'),body=document.getElementById('panel-body'),head=document.getElementById('panel-head'),btn=document.getElementById('panel-toggle');
+body.innerHTML=row('cov','<span class="sw cov"></span>States covered',D.totals.states)+
+  row('std','<span class="sw std"></span>Standard technicians',D.totals.standard)+
+  row('thr','<span class="sw thr"></span>Thermal technicians (IR drone)',D.totals.thermal)+
+  '<div class="note">Points show approximate technician locations grouped by city, not home addresses. Thermal techs also appear in the standard layer.<br><b>Data as of:</b> '+D.as_of+'</div>';
+body.addEventListener('change',function(e){var k=e.target.dataset.layer;if(!k)return;
+  if(e.target.checked){layers[k].addTo(map);}else{map.removeLayer(layers[k]);}
+  if(map.hasLayer(layers.thr)){layers.thr.eachLayer(function(l){l.bringToFront();});}
+});
+btn.addEventListener('click',function(){var c=panel.classList.toggle('collapsed');btn.innerHTML=c?'+':'&minus;';btn.title=c?'Expand':'Collapse';btn.setAttribute('aria-expanded',String(!c));});
+L.DomEvent.disableClickPropagation(panel);L.DomEvent.disableScrollPropagation(panel);
+var drag=null,stage=panel.parentElement;
+head.addEventListener('pointerdown',function(e){if(e.target===btn)return;var r=panel.getBoundingClientRect(),sr=stage.getBoundingClientRect();
+  drag={dx:e.clientX-r.left,dy:e.clientY-r.top,sr:sr};panel.style.bottom='auto';panel.style.left=(r.left-sr.left)+'px';panel.style.top=(r.top-sr.top)+'px';head.setPointerCapture(e.pointerId);});
+head.addEventListener('pointermove',function(e){if(!drag)return;var sr=drag.sr;
+  var x=Math.max(0,Math.min(e.clientX-sr.left-drag.dx,sr.width-panel.offsetWidth)),y=Math.max(0,Math.min(e.clientY-sr.top-drag.dy,sr.height-head.offsetHeight));
+  panel.style.left=x+'px';panel.style.top=y+'px';});
+head.addEventListener('pointerup',function(){drag=null;});
+head.addEventListener('pointercancel',function(){drag=null;});
+}
+})();
+</script>
+</body>
+</html>

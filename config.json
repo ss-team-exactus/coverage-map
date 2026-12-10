@@ -1,0 +1,13 @@
+{
+  "title": "Exactus Technician Coverage",
+  "statuses": [
+    "Active",
+    "Awaiting First Survey"
+  ],
+  "center": [
+    39.5,
+    -98.5
+  ],
+  "zoom": 4.25,
+  "tiles": false
+}
